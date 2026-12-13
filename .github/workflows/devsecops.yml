@@ -19,7 +19,7 @@ jobs:
       IMAGE_NAME: eei6369-labtest-library-management-system-repository
       IMAGE_TAG: ${{ github.sha }}
 
-      # AWS RDS credentials from GitHub Secrets
+      # AWS RDS PostgreSQL credentials
       DB_HOST: ${{ secrets.DB_HOST }}
       DB_PORT: ${{ secrets.DB_PORT }}
       DB_NAME: ${{ secrets.DB_NAME }}
@@ -27,13 +27,13 @@ jobs:
       DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
 
     steps:
-      # 1. Checkout GitHub repository
-      - name: Checkout Repository
+      # 1. Checkout Source Code
+      - name: Checkout Code
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # 2. Set up JDK 21 and Maven
+      # 2. Set up Java 21
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -41,28 +41,26 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
-      # 3. Build, test and perform SonarCloud SAST
-      - name: Build and SonarCloud SAST Scan
+      # 3. Build, Test and SonarCloud SAST Scan
+      - name: SonarCloud SAST Scan
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_PROJECT_KEY: ${{ secrets.SONAR_PROJECT_KEY }}
-          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
         run: |
-          mvn -B clean verify \
+          mvn -B -ntp clean verify \
             org.sonarsource.scanner.maven:sonar-maven-plugin:5.5.0.6356:sonar \
-            -Dsonar.projectKey="$SONAR_PROJECT_KEY" \
-            -Dsonar.organization="$SONAR_ORGANIZATION" \
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }} \
+            -Dsonar.projectKey=${{ secrets.SONAR_PROJECT_KEY }} \
             -Dsonar.host.url=https://sonarcloud.io \
-            -Dsonar.token="$SONAR_TOKEN" \
             -Dsonar.qualitygate.wait=true
 
-      # 4. Build Docker image
+      # 4. Build Docker Image
       - name: Build Docker Image
         run: |
-          docker build -t $IMAGE_NAME:$IMAGE_TAG .
+          docker build \
+            -t $IMAGE_NAME:$IMAGE_TAG .
 
-      # 5. Scan Docker image for vulnerabilities
+      # 5. Scan Docker Image using Trivy
       - name: Trivy Vulnerability Scan
         uses: aquasecurity/trivy-action@v0.35.0
         with:
@@ -71,7 +69,7 @@ jobs:
           exit-code: '1'
           severity: CRITICAL
 
-      # 6. Configure AWS credentials
+      # 6. Configure AWS Credentials
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -84,12 +82,62 @@ jobs:
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      # 8. Tag and push Docker image to ECR
+      # 8. Push Docker Image to ECR
       - name: Push Docker Image to ECR
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
         run: |
-          docker tag $IMAGE_NAME:$IMAGE_TAG \
+          docker tag \
+            $IMAGE_NAME:$IMAGE_TAG \
             $ECR_REGISTRY/$IMAGE_NAME:$IMAGE_TAG
 
-          docker push $ECR_REGISTRY/$IMAGE_NAME:$IMAGE_TAG
+          docker push \
+            $ECR_REGISTRY/$IMAGE_NAME:$IMAGE_TAG
+
+      # 9. Deploy Docker Container to EC2
+      - name: Deploy to EC2
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_NAME: eei6369-labtest-library-management-system-repository
+          IMAGE_TAG: ${{ github.sha }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_PORT: ${{ secrets.DB_PORT }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ec2-user
+          key: ${{ secrets.EC2_SSH_KEY }}
+          envs: ECR_REGISTRY,IMAGE_NAME,IMAGE_TAG,AWS_REGION,DB_HOST,DB_PORT,DB_NAME,DB_USERNAME,DB_PASSWORD
+
+          script: |
+            # 1. Login to Amazon ECR
+            aws ecr get-login-password --region "$AWS_REGION" | \
+              docker login --username AWS --password-stdin "$ECR_REGISTRY"
+
+            # 2. Pull Docker Image
+            docker pull "$ECR_REGISTRY/$IMAGE_NAME:$IMAGE_TAG"
+
+            # 3. Stop and remove previous container
+            docker stop library-management-system || true
+            docker rm library-management-system || true
+
+            # 4. Run the new container
+            docker run -d \
+              --name library-management-system \
+              --restart unless-stopped \
+              -p 8080:8080 \
+              -e DB_HOST="$DB_HOST" \
+              -e DB_PORT="$DB_PORT" \
+              -e DB_NAME="$DB_NAME" \
+              -e DB_USERNAME="$DB_USERNAME" \
+              -e DB_PASSWORD="$DB_PASSWORD" \
+              "$ECR_REGISTRY/$IMAGE_NAME:$IMAGE_TAG"
+
+            # 5. Verify deployment
+            docker ps
