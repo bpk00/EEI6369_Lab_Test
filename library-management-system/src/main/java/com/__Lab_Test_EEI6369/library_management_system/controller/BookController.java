@@ -3,6 +3,7 @@ package com.__Lab_Test_EEI6369.library_management_system.controller;
 
 import com.__Lab_Test_EEI6369.library_management_system.model.Book;
 import com.__Lab_Test_EEI6369.library_management_system.repository.BookRepository;
+import com.__Lab_Test_EEI6369.library_management_system.dto.BookRequest;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -36,8 +37,16 @@ public class BookController {
 
     // Add a book
     @PostMapping
-    public ResponseEntity<Book> addBook(@RequestBody Book book) {
+    public ResponseEntity<Book> addBook(@RequestBody BookRequest request) {
+
+        Book book = new Book(
+                request.title(),
+                request.author(),
+                request.isbn()
+        );
+
         Book savedBook = bookRepository.save(book);
+
         return ResponseEntity.status(HttpStatus.CREATED).body(savedBook);
     }
 
@@ -51,20 +60,22 @@ public class BookController {
     @PutMapping("/{id}")
     public ResponseEntity<Book> updateBook(
             @PathVariable Long id,
-            @RequestBody Book book) {
+            @RequestBody BookRequest request) {
 
         return bookRepository.findById(id)
                 .map(existingBook -> {
-                    existingBook.setTitle(book.getTitle());
-                    existingBook.setAuthor(book.getAuthor());
-                    existingBook.setIsbn(book.getIsbn());
+
+                    existingBook.setTitle(request.title());
+                    existingBook.setAuthor(request.author());
+                    existingBook.setIsbn(request.isbn());
 
                     Book updatedBook = bookRepository.save(existingBook);
+
                     return ResponseEntity.ok(updatedBook);
                 })
                 .orElse(ResponseEntity.notFound().build());
     }
-
+    
     // Delete book
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteBook(@PathVariable Long id) {
