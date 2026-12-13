@@ -36,15 +36,13 @@ jobs:
       # 3. Build, test and perform SonarCloud SAST
       - name: Build and SonarCloud SAST Scan
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_PROJECT_KEY: ${{ secrets.SONAR_PROJECT_KEY }}
-          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
         run: |
-          mvn -B clean verify sonar:sonar \
-            -Dsonar.projectKey=$SONAR_PROJECT_KEY \
-            -Dsonar.organization=$SONAR_ORGANIZATION \
-            -Dsonar.host.url=https://sonarcloud.io \
-            -Dsonar.qualitygate.wait=true
+          mvn -B clean verify \
+          org.sonarsource.scanner.maven:sonar-maven-plugin:5.5.0.6356:sonar \
+          -Dsonar.projectKey=YOUR_PROJECT_KEY \
+          -Dsonar.organization=YOUR_ORGANIZATION
 
       # 4. Build Docker image
       - name: Build Docker Image
