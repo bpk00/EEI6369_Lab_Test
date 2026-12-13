@@ -19,7 +19,7 @@ jobs:
       IMAGE_NAME: eei6369-labtest-library-management-system-repository
       IMAGE_TAG: ${{ github.sha }}
 
-      # AWS RDS PostgreSQL credentials from GitHub Secrets
+      # AWS RDS credentials from GitHub Secrets
       DB_HOST: ${{ secrets.DB_HOST }}
       DB_PORT: ${{ secrets.DB_PORT }}
       DB_NAME: ${{ secrets.DB_NAME }}
@@ -33,7 +33,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      # 2. Set up Java 21 and Maven
+      # 2. Set up JDK 21 and Maven
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -90,4 +90,3 @@ jobs:
             $ECR_REGISTRY/$IMAGE_NAME:$IMAGE_TAG
 
           docker push $ECR_REGISTRY/$IMAGE_NAME:$IMAGE_TAG
-
