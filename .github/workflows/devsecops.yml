@@ -1,3 +1,4 @@
+
 name: AWS DevSecOps Pipeline
 
 on:
@@ -17,6 +18,13 @@ jobs:
     env:
       IMAGE_NAME: eei6369-labtest-library-management-system-repository
       IMAGE_TAG: ${{ github.sha }}
+
+      # AWS RDS PostgreSQL credentials from GitHub Secrets
+      DB_HOST: ${{ secrets.DB_HOST }}
+      DB_PORT: ${{ secrets.DB_PORT }}
+      DB_NAME: ${{ secrets.DB_NAME }}
+      DB_USERNAME: ${{ secrets.DB_USERNAME }}
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
 
     steps:
       # 1. Checkout GitHub repository
@@ -40,9 +48,11 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
           mvn -B clean verify \
-          org.sonarsource.scanner.maven:sonar-maven-plugin:5.5.0.6356:sonar \
-          -Dsonar.projectKey=YOUR_PROJECT_KEY \
-          -Dsonar.organization=YOUR_ORGANIZATION
+            org.sonarsource.scanner.maven:sonar-maven-plugin:5.5.0.6356:sonar \
+            -Dsonar.projectKey=${{ secrets.SONAR_PROJECT_KEY }} \
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }} \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.qualitygate.wait=true
 
       # 4. Build Docker image
       - name: Build Docker Image
@@ -80,3 +90,4 @@ jobs:
             $ECR_REGISTRY/$IMAGE_NAME:$IMAGE_TAG
 
           docker push $ECR_REGISTRY/$IMAGE_NAME:$IMAGE_TAG
+
