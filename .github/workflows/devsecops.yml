@@ -7,24 +7,43 @@ on:
 
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-and-secure:
     runs-on: ubuntu-latest
+
+    # PostgreSQL database for CI testing
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: library_db
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d library_db"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
 
     defaults:
       run:
         working-directory: library-management-system
 
+    # CI database configuration
     env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: library_db
+      DB_USERNAME: postgres
+      DB_PASSWORD: ci_test_password
+
       IMAGE_NAME: eei6369-labtest-library-management-system-repository
       IMAGE_TAG: ${{ github.sha }}
-
-      # AWS RDS PostgreSQL credentials
-      DB_HOST: ${{ secrets.DB_HOST }}
-      DB_PORT: ${{ secrets.DB_PORT }}
-      DB_NAME: ${{ secrets.DB_NAME }}
-      DB_USERNAME: ${{ secrets.DB_USERNAME }}
-      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
 
     steps:
       # 1. Checkout Source Code
@@ -103,8 +122,9 @@ jobs:
           IMAGE_TAG: ${{ github.sha }}
           AWS_REGION: ${{ vars.AWS_REGION }}
 
+          # Production RDS credentials
           DB_HOST: ${{ secrets.DB_HOST }}
-          DB_PORT: ${{ secrets.DB_PORT }}
+          DB_PORT: ${{ secrets.DB_PORT || '5432' }}
           DB_NAME: ${{ secrets.DB_NAME }}
           DB_USERNAME: ${{ secrets.DB_USERNAME }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
@@ -113,9 +133,12 @@ jobs:
           host: ${{ secrets.EC2_HOST }}
           username: ec2-user
           key: ${{ secrets.EC2_SSH_KEY }}
+
           envs: ECR_REGISTRY,IMAGE_NAME,IMAGE_TAG,AWS_REGION,DB_HOST,DB_PORT,DB_NAME,DB_USERNAME,DB_PASSWORD
 
           script: |
+            set -e
+
             # 1. Login to Amazon ECR
             aws ecr get-login-password --region "$AWS_REGION" | \
               docker login --username AWS --password-stdin "$ECR_REGISTRY"
@@ -141,3 +164,8 @@ jobs:
 
             # 5. Verify deployment
             docker ps
+
+            # 6. Display application logs
+            sleep 10
+            docker logs --tail 50 library-management-system
+
