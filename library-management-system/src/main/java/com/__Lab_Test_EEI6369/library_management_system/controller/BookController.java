@@ -1,15 +1,16 @@
+
 package com.__Lab_Test_EEI6369.library_management_system.controller;
 
 import com.__Lab_Test_EEI6369.library_management_system.model.Book;
 import com.__Lab_Test_EEI6369.library_management_system.repository.BookRepository;
 
-import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-@Controller
+@RestController
 @RequestMapping("/books")
 public class BookController {
 
@@ -19,62 +20,60 @@ public class BookController {
         this.bookRepository = bookRepository;
     }
 
-    // View all books
+    // Get all books
     @GetMapping
-    public String viewBooks(Model model) {
-        model.addAttribute("books", bookRepository.findAll());
-        return "books";
+    public List<Book> getAllBooks() {
+        return bookRepository.findAll();
     }
 
-    // Show add book form
-    @GetMapping("/new")
-    public String showAddForm(Model model) {
-        model.addAttribute("book", new Book());
-        return "add-book";
+    // Get book by ID
+    @GetMapping("/{id}")
+    public ResponseEntity<Book> getBookById(@PathVariable Long id) {
+        return bookRepository.findById(id)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
     }
 
     // Add a book
-    @PostMapping("/save")
-    public String saveBook(@ModelAttribute Book book) {
-        bookRepository.save(book);
-        return "redirect:/books";
+    @PostMapping
+    public ResponseEntity<Book> addBook(@RequestBody Book book) {
+        Book savedBook = bookRepository.save(book);
+        return ResponseEntity.status(HttpStatus.CREATED).body(savedBook);
     }
 
     // Search books
     @GetMapping("/search")
-    public String searchBooks(@RequestParam String keyword, Model model) {
-
-        List<Book> books =
-                bookRepository.findByTitleContainingIgnoreCase(keyword);
-
-        model.addAttribute("books", books);
-
-        return "books";
-    }
-
-    // Show edit form
-    @GetMapping("/edit/{id}")
-    public String showEditForm(@PathVariable Long id, Model model) {
-
-        Book book = bookRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Book not found"));
-
-        model.addAttribute("book", book);
-
-        return "edit-book";
+    public List<Book> searchBooks(@RequestParam String keyword) {
+        return bookRepository.findByTitleContainingIgnoreCase(keyword);
     }
 
     // Update book
-    @PostMapping("/update")
-    public String updateBook(@ModelAttribute Book book) {
-        bookRepository.save(book);
-        return "redirect:/books";
+    @PutMapping("/{id}")
+    public ResponseEntity<Book> updateBook(
+            @PathVariable Long id,
+            @RequestBody Book book) {
+
+        return bookRepository.findById(id)
+                .map(existingBook -> {
+                    existingBook.setTitle(book.getTitle());
+                    existingBook.setAuthor(book.getAuthor());
+                    existingBook.setIsbn(book.getIsbn());
+
+                    Book updatedBook = bookRepository.save(existingBook);
+                    return ResponseEntity.ok(updatedBook);
+                })
+                .orElse(ResponseEntity.notFound().build());
     }
 
     // Delete book
-    @GetMapping("/delete/{id}")
-    public String deleteBook(@PathVariable Long id) {
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteBook(@PathVariable Long id) {
+
+        if (!bookRepository.existsById(id)) {
+            return ResponseEntity.notFound().build();
+        }
+
         bookRepository.deleteById(id);
-        return "redirect:/books";
+        return ResponseEntity.noContent().build();
     }
 }
