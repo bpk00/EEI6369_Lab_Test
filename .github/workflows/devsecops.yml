@@ -113,14 +113,22 @@ jobs:
           docker push \
             $ECR_REGISTRY/$IMAGE_NAME:$IMAGE_TAG
 
-      # 9. Deploy Docker Container to EC2
+      # 9. Get ECR Login Password
+      - name: Get ECR Login Password
+        id: ecr-auth
+        run: |
+          ECR_PASSWORD=$(aws ecr get-login-password --region "${{ vars.AWS_REGION }}")
+          echo "::add-mask::$ECR_PASSWORD"
+          echo "password=$ECR_PASSWORD" >> "$GITHUB_OUTPUT"
+
+      # 10. Deploy Docker Container to EC2
       - name: Deploy to EC2
         uses: appleboy/ssh-action@v1.2.0
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           IMAGE_NAME: eei6369-labtest-library-management-system-repository
           IMAGE_TAG: ${{ github.sha }}
-          AWS_REGION: ${{ vars.AWS_REGION }}
+          ECR_PASSWORD: ${{ steps.ecr-auth.outputs.password }}
 
           # Production RDS credentials
           DB_HOST: ${{ secrets.DB_HOST }}
@@ -134,14 +142,15 @@ jobs:
           username: ec2-user
           key: ${{ secrets.EC2_SSH_KEY }}
 
-          envs: ECR_REGISTRY,IMAGE_NAME,IMAGE_TAG,AWS_REGION,DB_HOST,DB_PORT,DB_NAME,DB_USERNAME,DB_PASSWORD
+          envs: ECR_REGISTRY,IMAGE_NAME,IMAGE_TAG,ECR_PASSWORD,DB_HOST,DB_PORT,DB_NAME,DB_USERNAME,DB_PASSWORD
 
           script: |
             set -e
 
             # 1. Login to Amazon ECR
-            aws ecr get-login-password --region "$AWS_REGION" | \
-              docker login --username AWS --password-stdin "$ECR_REGISTRY"
+            echo "$ECR_PASSWORD" | docker login \
+              --username AWS \
+              --password-stdin "$ECR_REGISTRY"
 
             # 2. Pull Docker Image
             docker pull "$ECR_REGISTRY/$IMAGE_NAME:$IMAGE_TAG"
@@ -168,4 +177,3 @@ jobs:
             # 6. Display application logs
             sleep 10
             docker logs --tail 50 library-management-system
-
