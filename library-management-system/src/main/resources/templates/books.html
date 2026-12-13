@@ -1,0 +1,60 @@
+
+<!DOCTYPE html>
+    <html xmlns:th="http://www.thymeleaf.org">
+    <head>
+        <title>Library Management System</title>
+        <link rel="stylesheet" th:href="@{/css/style.css}">
+    </head>
+    <body>
+
+    <div class="container">
+
+        <h1>Library Management System</h1>
+
+        <a th:href="@{/books/new}" class="btn">+ Add New Book</a>
+
+        <h2>Search Books</h2>
+
+        <form th:action="@{/books/search}" method="get" class="search-form">
+            <input type="text" name="keyword" placeholder="Enter book title">
+            <button type="submit" class="btn">Search</button>
+            <a th:href="@{/books}" class="btn">Show All</a>
+        </form>
+
+        <h2>Book List</h2>
+
+        <table>
+            <thead>
+            <tr>
+                <th>ID</th>
+                <th>Title</th>
+                <th>Author</th>
+                <th>ISBN</th>
+                <th>Actions</th>
+            </tr>
+            </thead>
+
+            <tbody>
+            <tr th:each="book : ${books}">
+                <td th:text="${book.id}"></td>
+                <td th:text="${book.title}"></td>
+                <td th:text="${book.author}"></td>
+                <td th:text="${book.isbn}"></td>
+
+                <td class="actions">
+                    <a th:href="@{/books/edit/{id}(id=${book.id})}">Edit</a>
+
+                    <a th:href="@{/books/delete/{id}(id=${book.id})}"
+                    class="btn-danger"
+                    onclick="return confirm('Delete this book?')">
+                        Delete
+                    </a>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+
+    </div>
+
+    </body>
+</html>
