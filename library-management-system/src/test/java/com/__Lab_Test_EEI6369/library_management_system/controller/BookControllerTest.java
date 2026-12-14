@@ -35,7 +35,11 @@ class BookControllerTest {
 
         mockMvc.perform(get("/books"))
                 .andExpect(status().isOk())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON));
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.status").value(200))
+                .andExpect(jsonPath("$.message")
+                        .value("No books found in the library."))
+                .andExpect(jsonPath("$.data").isEmpty());
 
         verify(bookRepository).findAll();
     }
@@ -52,10 +56,13 @@ class BookControllerTest {
 
         mockMvc.perform(get("/books/1"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(1))
-                .andExpect(jsonPath("$.title").value("Java Programming"))
-                .andExpect(jsonPath("$.author").value("John"))
-                .andExpect(jsonPath("$.isbn").value("ISBN001"));
+                .andExpect(jsonPath("$.status").value(200))
+                .andExpect(jsonPath("$.message")
+                        .value("Book retrieved successfully."))
+                .andExpect(jsonPath("$.data.id").value(1))
+                .andExpect(jsonPath("$.data.title").value("Java Programming"))
+                .andExpect(jsonPath("$.data.author").value("John"))
+                .andExpect(jsonPath("$.data.isbn").value("ISBN001"));
 
         verify(bookRepository).findById(1L);
     }
@@ -68,7 +75,11 @@ class BookControllerTest {
                 .thenReturn(Optional.empty());
 
         mockMvc.perform(get("/books/99"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message")
+                        .value("Book not found with ID: 99"))
+                .andExpect(jsonPath("$.data").value((Object) null));
 
         verify(bookRepository).findById(99L);
     }
@@ -95,8 +106,11 @@ class BookControllerTest {
                                 }
                                 """))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value(1))
-                .andExpect(jsonPath("$.title").value("Java Programming"));
+                .andExpect(jsonPath("$.status").value(201))
+                .andExpect(jsonPath("$.message")
+                        .value("Book added successfully."))
+                .andExpect(jsonPath("$.data.id").value(1))
+                .andExpect(jsonPath("$.data.title").value("Java Programming"));
 
         verify(bookRepository).save(any(Book.class));
     }
@@ -105,15 +119,22 @@ class BookControllerTest {
     @Test
     void testSearchBooks() throws Exception {
 
+        Book book = new Book(
+                "Java Programming", "John", "ISBN001"
+        );
+        book.setId(1L);
+
         when(bookRepository.findByTitleContainingIgnoreCase("Java"))
-                .thenReturn(List.of(
-                        new Book("Java Programming", "John", "ISBN001")
-                ));
+                .thenReturn(List.of(book));
 
         mockMvc.perform(get("/books/search")
                         .param("keyword", "Java"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].title").value("Java Programming"));
+                .andExpect(jsonPath("$.status").value(200))
+                .andExpect(jsonPath("$.message")
+                        .value("Books search completed successfully."))
+                .andExpect(jsonPath("$.data[0].title")
+                        .value("Java Programming"));
 
         verify(bookRepository)
                 .findByTitleContainingIgnoreCase("Java");
@@ -144,9 +165,12 @@ class BookControllerTest {
                                 }
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.title").value("Updated Java"))
-                .andExpect(jsonPath("$.author").value("David"))
-                .andExpect(jsonPath("$.isbn").value("ISBN002"));
+                .andExpect(jsonPath("$.status").value(200))
+                .andExpect(jsonPath("$.message")
+                        .value("Book updated successfully."))
+                .andExpect(jsonPath("$.data.title").value("Updated Java"))
+                .andExpect(jsonPath("$.data.author").value("David"))
+                .andExpect(jsonPath("$.data.isbn").value("ISBN002"));
 
         verify(bookRepository).findById(1L);
         verify(bookRepository).save(any(Book.class));
@@ -168,8 +192,13 @@ class BookControllerTest {
                                     "isbn": "ISBN001"
                                 }
                                 """))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message")
+                        .value("Cannot update. Book not found with ID: 99"))
+                .andExpect(jsonPath("$.data").value((Object) null));
 
+        verify(bookRepository).findById(99L);
         verify(bookRepository, never()).save(any(Book.class));
     }
 
@@ -180,7 +209,11 @@ class BookControllerTest {
         when(bookRepository.existsById(1L)).thenReturn(true);
 
         mockMvc.perform(delete("/books/1"))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(200))
+                .andExpect(jsonPath("$.message")
+                        .value("Book deleted successfully."))
+                .andExpect(jsonPath("$.data").value((Object) null));
 
         verify(bookRepository).existsById(1L);
         verify(bookRepository).deleteById(1L);
@@ -193,7 +226,11 @@ class BookControllerTest {
         when(bookRepository.existsById(99L)).thenReturn(false);
 
         mockMvc.perform(delete("/books/99"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message")
+                        .value("Cannot delete. Book not found with ID: 99"))
+                .andExpect(jsonPath("$.data").value((Object) null));
 
         verify(bookRepository).existsById(99L);
         verify(bookRepository, never()).deleteById(99L);

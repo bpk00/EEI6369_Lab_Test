@@ -4,6 +4,7 @@ package com.__Lab_Test_EEI6369.library_management_system.controller;
 import com.__Lab_Test_EEI6369.library_management_system.model.Book;
 import com.__Lab_Test_EEI6369.library_management_system.repository.BookRepository;
 import com.__Lab_Test_EEI6369.library_management_system.dto.BookRequest;
+import com.__Lab_Test_EEI6369.library_management_system.dto.ApiResponse;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,23 +22,58 @@ public class BookController {
         this.bookRepository = bookRepository;
     }
 
+    // Common JSON response method
+    private ResponseEntity<ApiResponse<?>> response(
+            HttpStatus status, String message, Object data) {
+
+        return ResponseEntity.status(status)
+                .body(new ApiResponse<>(
+                        status.value(),
+                        message,
+                        data
+                ));
+    }
+
     // Get all books
     @GetMapping
-    public List<Book> getAllBooks() {
-        return bookRepository.findAll();
+    public ResponseEntity<ApiResponse<?>> getAllBooks() {
+        List<Book> books = bookRepository.findAll();
+
+        if (books.isEmpty()) {
+            return response(HttpStatus.OK,
+                    "No books found in the library.", books);
+        }
+
+        return response(HttpStatus.OK,
+                "Books retrieved successfully.", books);
     }
 
     // Get book by ID
     @GetMapping("/{id}")
-    public ResponseEntity<Book> getBookById(@PathVariable Long id) {
-        return bookRepository.findById(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    public ResponseEntity<ApiResponse<?>> getBookById(
+            @PathVariable Long id) {
+
+        Book book = bookRepository.findById(id).orElse(null);
+
+        if (book == null) {
+            return response(
+                    HttpStatus.NOT_FOUND,
+                    "Book not found with ID: " + id,
+                    null
+            );
+        }
+
+        return response(
+                HttpStatus.OK,
+                "Book retrieved successfully.",
+                book
+        );
     }
 
     // Add a book
     @PostMapping
-    public ResponseEntity<Book> addBook(@RequestBody BookRequest request) {
+    public ResponseEntity<ApiResponse<?>> addBook(
+            @RequestBody BookRequest request) {
 
         Book book = new Book(
                 request.title(),
@@ -47,44 +83,84 @@ public class BookController {
 
         Book savedBook = bookRepository.save(book);
 
-        return ResponseEntity.status(HttpStatus.CREATED).body(savedBook);
+        return response(
+                HttpStatus.CREATED,
+                "Book added successfully.",
+                savedBook
+        );
     }
 
     // Search books
     @GetMapping("/search")
-    public List<Book> searchBooks(@RequestParam String keyword) {
-        return bookRepository.findByTitleContainingIgnoreCase(keyword);
+    public ResponseEntity<ApiResponse<?>> searchBooks(
+            @RequestParam String keyword) {
+
+        List<Book> books =
+                bookRepository.findByTitleContainingIgnoreCase(keyword);
+
+        if (books.isEmpty()) {
+            return response(
+                    HttpStatus.NOT_FOUND,
+                    "No books found matching keyword: " + keyword,
+                    null
+            );
+        }
+
+        return response(
+                HttpStatus.OK,
+                "Books search completed successfully.",
+                books
+        );
     }
 
     // Update book
     @PutMapping("/{id}")
-    public ResponseEntity<Book> updateBook(
+    public ResponseEntity<ApiResponse<?>> updateBook(
             @PathVariable Long id,
             @RequestBody BookRequest request) {
 
-        return bookRepository.findById(id)
-                .map(existingBook -> {
+        Book existingBook = bookRepository.findById(id).orElse(null);
 
-                    existingBook.setTitle(request.title());
-                    existingBook.setAuthor(request.author());
-                    existingBook.setIsbn(request.isbn());
+        if (existingBook == null) {
+            return response(
+                    HttpStatus.NOT_FOUND,
+                    "Cannot update. Book not found with ID: " + id,
+                    null
+            );
+        }
 
-                    Book updatedBook = bookRepository.save(existingBook);
+        existingBook.setTitle(request.title());
+        existingBook.setAuthor(request.author());
+        existingBook.setIsbn(request.isbn());
 
-                    return ResponseEntity.ok(updatedBook);
-                })
-                .orElse(ResponseEntity.notFound().build());
+        Book updatedBook = bookRepository.save(existingBook);
+
+        return response(
+                HttpStatus.OK,
+                "Book updated successfully.",
+                updatedBook
+        );
     }
-    
+
     // Delete book
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteBook(@PathVariable Long id) {
+    public ResponseEntity<ApiResponse<?>> deleteBook(
+            @PathVariable Long id) {
 
         if (!bookRepository.existsById(id)) {
-            return ResponseEntity.notFound().build();
+            return response(
+                    HttpStatus.NOT_FOUND,
+                    "Cannot delete. Book not found with ID: " + id,
+                    null
+            );
         }
 
         bookRepository.deleteById(id);
-        return ResponseEntity.noContent().build();
+
+        return response(
+                HttpStatus.OK,
+                "Book deleted successfully.",
+                null
+        );
     }
 }
